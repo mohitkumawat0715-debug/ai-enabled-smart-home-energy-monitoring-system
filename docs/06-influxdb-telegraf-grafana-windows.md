@@ -1,4 +1,4 @@
-# Step 6/10 (Revised): Native Windows InfluxDB v2, Telegraf & Grafana (No Docker)
+﻿# Step 6/10 (Revised): Native Windows InfluxDB v2, Telegraf & Grafana (No Docker)
 
 > **Storage Budget Honored**: Zero Docker. All 3 tools are lightweight native Windows ZIP/EXE installs totaling **~280–330 MB** (`InfluxDB ~100 MB` + `Telegraf ~50 MB` + `Grafana ~150 MB`), well under the 500 MB limit.
 
@@ -165,7 +165,7 @@ from(bucket: "energy")
 - [ ] **Mosquitto**: `mosquitto_sub -h localhost -t "home/energy/#" -u hauser -P ...` shows live 1 Hz JSON.
 - [ ] **Telegraf**: `telegraf --config telegraf.conf --test --test-wait 5` prints `> energy_telemetry,circuit=1 current_a=...,power_w=...,energy_kwh=...,voltage_v=...`.
 - [ ] **InfluxDB Data Explorer**: Open `http://localhost:8086` → **Data Explorer** → bucket `energy` → measurement `energy_telemetry` → Submit shows live graph.
-- [ ] **Grafana**: Open `http://localhost:3000` → **Smart Home Energy Monitor (Step 6)** renders all 4 panels with live data.
+- [ ] **Grafana**: Open `http://localhost:3000` → **AI Enabled Smart Home Energy Monitoring System (Step 6)** renders all 4 panels with live data.
 
 ### Troubleshooting Table
 | Problem | Cause | Fix |

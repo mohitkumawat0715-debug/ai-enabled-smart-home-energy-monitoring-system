@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 REM ============================================================================
 REM Step 10/10: Lightweight Nightly Backup Script (Native Windows — No Docker)
 REM Schedule via Windows Task Scheduler: Daily at 02:00 AM
@@ -13,7 +13,7 @@ set "INFLUX_DIR=C:\energy_stack\influxdb2"
 set "GRAFANA_DIR=C:\energy_stack\grafana"
 set "MOSQUITTO_DIR=C:\mosquitto"
 set "TELEGRAF_DIR=C:\energy_stack\telegraf"
-set "FIRMWARE_DIR=E:\ChatGPT\IoT\4.Smart Home Energy Monitoring System\firmware"
+set "FIRMWARE_DIR=E:\ChatGPT\IoT\4.AI Enabled Smart Home Energy Monitoring System\firmware"
 set "INFLUX_TOKEN=REPLACE_WITH_INFLUXDB_API_TOKEN"
 set "KEEP_DAYS=7"
 

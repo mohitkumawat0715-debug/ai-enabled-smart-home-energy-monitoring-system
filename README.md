@@ -1,4 +1,4 @@
-# ⚡ Smart Home Energy Monitoring System
+﻿# ⚡ AI Enabled Smart Home Energy Monitoring System
 
 [![ESP32](https://img.shields.io/badge/MCU-ESP32-blue?logo=espressif)](https://www.espressif.com/)
 [![MQTT](https://img.shields.io/badge/Protocol-MQTT%20%2F%20WebSockets-purple?logo=eclipsemosquitto)](https://mosquitto.org/)
@@ -12,7 +12,7 @@ A modular, non-invasive, safety-first **IoT Smart Home Energy Monitoring & Contr
 ## 📸 Screenshots & Architecture
 
 ### Live Energy Dashboard (`index.html`)
-![Smart Home Live Energy Dashboard](images/dashboard.png)
+![AI Enabled Smart Home Energy Monitoring System](images/dashboard.png)
 
 ### Hardware & IoT Architecture Diagram
 ![Hardware Setup Diagram](images/hardware-setup.png)

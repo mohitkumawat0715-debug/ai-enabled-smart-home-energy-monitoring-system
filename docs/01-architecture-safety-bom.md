@@ -1,4 +1,4 @@
-# Step 1/10: Architecture, Safety & BoM — Smart Home Energy Monitoring System
+﻿# Step 1/10: Architecture, Safety & BoM — AI Enabled Smart Home Energy Monitoring System
 
 ## 1. System Architecture & Data Flow
 

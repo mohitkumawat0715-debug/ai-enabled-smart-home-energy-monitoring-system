@@ -1,4 +1,4 @@
-{
+﻿{
   "__inputs": [
     {
       "name": "DS_INFLUXDB",
@@ -9,7 +9,7 @@
       "pluginName": "InfluxDB"
     }
   ],
-  "title": "Smart Home Energy Monitor (Step 6)",
+  "title": "AI Enabled Smart Home Energy Monitoring System (Step 6)",
   "uid": "smart-home-energy-v1",
   "timezone": "browser",
   "schemaVersion": 39,

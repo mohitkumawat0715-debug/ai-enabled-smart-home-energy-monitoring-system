@@ -1,4 +1,4 @@
-# Step 10/10 (Final): Enclosure, OTA, Native Windows Services & 7-Day Validation
+﻿# Step 10/10 (Final): Enclosure, OTA, Native Windows Services & 7-Day Validation
 
 > **Zero Docker Constraint**: All backend services run natively on Windows with auto-start, crash recovery, persistent data directories, and a rolling `< 100 MB/day` nightly backup script.
 
@@ -138,7 +138,7 @@ Backup script: [nightly_backup.bat](file:///e:/ChatGPT/IoT/4.Smart%20Home%20Ener
 - **Estimated Daily Size**: **~15–65 MB** (for 1–4 circuits within 30-day retention); auto-prunes backups older than 7 days.
 - **Schedule Daily at 2:00 AM (Admin PowerShell)**:
   ```powershell
-  schtasks /Create /TN "EnergyMonitor_NightlyBackup" /TR "\"E:\ChatGPT\IoT\4.Smart Home Energy Monitoring System\scripts\nightly_backup.bat\"" /SC DAILY /ST 02:00 /RL HIGHEST /F
+  schtasks /Create /TN "EnergyMonitor_NightlyBackup" /TR "\"E:\ChatGPT\IoT\4.AI Enabled Smart Home Energy Monitoring System\scripts\nightly_backup.bat\"" /SC DAILY /ST 02:00 /RL HIGHEST /F
   ```
   *(Edit `BACKUP_ROOT` in `nightly_backup.bat` to point to your `D:` drive or Google Drive sync folder).*
 

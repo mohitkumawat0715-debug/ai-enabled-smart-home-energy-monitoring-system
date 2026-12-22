@@ -1,4 +1,4 @@
-# Home Assistant Automations — Smart Home Energy Monitoring System (Step 8/10)
+﻿# Home Assistant Automations — AI Enabled Smart Home Energy Monitoring System (Step 8/10)
 # Replace `notify.mobile_app_your_phone` with your actual HA Companion App service.
 # Circuit mapping assumed (adjust entity_ids to match your circuits):
 #   sensor.total_home_power           -> Total real power (W)
