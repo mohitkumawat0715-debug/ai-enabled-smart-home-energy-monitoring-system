@@ -1,0 +1,102 @@
+# Home Assistant Helpers — Smart Home Energy Monitoring System (Step 8/10)
+# Include in configuration.yaml (or split via input_number / input_boolean includes)
+# Zero hardcoded thresholds: all values are adjustable live from the HA UI!
+
+input_number:
+  standby_threshold:
+    name: "Standby Power Alert Threshold"
+    min: 20
+    max: 500
+    step: 10
+    initial: 100
+    unit_of_measurement: "W"
+    icon: mdi:power-sleep
+
+  major_appliance_idle_threshold:
+    name: "Major Appliance Idle Threshold"
+    min: 10
+    max: 200
+    step: 5
+    initial: 50
+    unit_of_measurement: "W"
+    icon: mdi:air-conditioner
+
+  washer_running_threshold:
+    name: "Washing Machine Running Threshold"
+    min: 50
+    max: 1000
+    step: 10
+    initial: 200
+    unit_of_measurement: "W"
+    icon: mdi:washing-machine
+
+  washer_done_threshold:
+    name: "Washing Machine Done Threshold"
+    min: 1
+    max: 50
+    step: 1
+    initial: 5
+    unit_of_measurement: "W"
+    icon: mdi:washing-machine-off
+
+  peak_limit:
+    name: "Peak Hours Apparent Power Limit"
+    min: 1000
+    max: 10000
+    step: 100
+    initial: 3000
+    unit_of_measurement: "VA"
+    icon: mdi:flash-alert
+
+  geyser_threshold:
+    name: "Geyser / Heater Active Threshold"
+    min: 500
+    max: 3500
+    step: 100
+    initial: 1000
+    unit_of_measurement: "W"
+    icon: mdi:water-boiler
+
+input_boolean:
+  washer_cycle_active:
+    name: "Washing Machine Cycle Active"
+    initial: false
+    icon: mdi:washing-machine
+
+# Mandatory Fallback Template Sensors: Sum Circuits 1-4 -> Total Home Power & Apparent Power
+# Uses float(0) per circuit so it works cleanly even when only 1-3 circuits are connected.
+template:
+  - sensor:
+      - name: "Total Home Power"
+        unique_id: "energy_node1_total_home_power"
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        state: >
+          {% set c1 = states('sensor.circuit_1_power') | float(0) %}
+          {% set c2 = states('sensor.circuit_2_power') | float(0) %}
+          {% set c3 = states('sensor.circuit_3_power') | float(0) %}
+          {% set c4 = states('sensor.circuit_4_power') | float(0) %}
+          {{ (c1 + c2 + c3 + c4) | round(1) }}
+        availability: >
+          {{ has_value('sensor.circuit_1_power')
+             or has_value('sensor.circuit_2_power')
+             or has_value('sensor.circuit_3_power')
+             or has_value('sensor.circuit_4_power') }}
+
+      - name: "Total Home Apparent Power"
+        unique_id: "energy_node1_total_home_apparent_power"
+        unit_of_measurement: "VA"
+        device_class: apparent_power
+        state_class: measurement
+        state: >
+          {% set c1 = states('sensor.circuit_1_apparent_power') | float(0) %}
+          {% set c2 = states('sensor.circuit_2_apparent_power') | float(0) %}
+          {% set c3 = states('sensor.circuit_3_apparent_power') | float(0) %}
+          {% set c4 = states('sensor.circuit_4_apparent_power') | float(0) %}
+          {{ (c1 + c2 + c3 + c4) | round(1) }}
+        availability: >
+          {{ has_value('sensor.circuit_1_apparent_power')
+             or has_value('sensor.circuit_2_apparent_power')
+             or has_value('sensor.circuit_3_apparent_power')
+             or has_value('sensor.circuit_4_apparent_power') }}

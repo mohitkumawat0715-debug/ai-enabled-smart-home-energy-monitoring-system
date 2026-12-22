@@ -1,0 +1,78 @@
+{
+  "homeassistant/sensor/energy_node1_c1_current/config": {
+    "name": "Circuit 1 Current",
+    "unique_id": "energy_node1_circuit1_current",
+    "state_topic": "home/energy/circuit1/telemetry",
+    "value_template": "{{ value_json.current_a }}",
+    "unit_of_measurement": "A",
+    "device_class": "current",
+    "state_class": "measurement",
+    "availability_topic": "home/energy/device/node1/status",
+    "payload_available": "online",
+    "payload_not_available": "offline",
+    "device": {
+      "identifiers": ["esp32_energy_node1"],
+      "name": "Smart Energy Monitor Node 1",
+      "manufacturer": "Custom DIY (ESP32)",
+      "model": "ESP32-SCT013-Monitor",
+      "sw_version": "1.0.0"
+    }
+  },
+  "homeassistant/sensor/energy_node1_c1_power/config": {
+    "name": "Circuit 1 Power",
+    "unique_id": "energy_node1_circuit1_power",
+    "state_topic": "home/energy/circuit1/telemetry",
+    "value_template": "{{ value_json.power_w }}",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "state_class": "measurement",
+    "availability_topic": "home/energy/device/node1/status",
+    "payload_available": "online",
+    "payload_not_available": "offline",
+    "device": {
+      "identifiers": ["esp32_energy_node1"],
+      "name": "Smart Energy Monitor Node 1",
+      "manufacturer": "Custom DIY (ESP32)",
+      "model": "ESP32-SCT013-Monitor",
+      "sw_version": "1.0.0"
+    }
+  },
+  "homeassistant/sensor/energy_node1_c1_energy/config": {
+    "name": "Circuit 1 Energy",
+    "unique_id": "energy_node1_circuit1_energy",
+    "state_topic": "home/energy/circuit1/telemetry",
+    "value_template": "{{ value_json.energy_kwh }}",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "state_class": "total_increasing",
+    "availability_topic": "home/energy/device/node1/status",
+    "payload_available": "online",
+    "payload_not_available": "offline",
+    "device": {
+      "identifiers": ["esp32_energy_node1"],
+      "name": "Smart Energy Monitor Node 1",
+      "manufacturer": "Custom DIY (ESP32)",
+      "model": "ESP32-SCT013-Monitor",
+      "sw_version": "1.0.0"
+    }
+  },
+  "homeassistant/sensor/energy_node1_c1_voltage/config": {
+    "name": "Circuit 1 Voltage",
+    "unique_id": "energy_node1_circuit1_voltage",
+    "state_topic": "home/energy/circuit1/telemetry",
+    "value_template": "{{ value_json.voltage_v }}",
+    "unit_of_measurement": "V",
+    "device_class": "voltage",
+    "state_class": "measurement",
+    "availability_topic": "home/energy/device/node1/status",
+    "payload_available": "online",
+    "payload_not_available": "offline",
+    "device": {
+      "identifiers": ["esp32_energy_node1"],
+      "name": "Smart Energy Monitor Node 1",
+      "manufacturer": "Custom DIY (ESP32)",
+      "model": "ESP32-SCT013-Monitor",
+      "sw_version": "1.0.0"
+    }
+  }
+}

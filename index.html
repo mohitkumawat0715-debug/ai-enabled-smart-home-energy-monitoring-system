@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Home Live Energy Dashboard</title>
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --power: #f59e0b;
+      --voltage: #38bdf8;
+      --current: #10b981;
+      --purple: #a855f7;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 44px;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    /* Alert Banner */
+    .alert-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: linear-gradient(90deg, rgba(220, 38, 38, 0.95), rgba(153, 27, 27, 0.95));
+      border: 1px solid rgba(254, 202, 202, 0.5);
+      color: #fff;
+      padding: 14px 18px;
+      border-radius: 14px;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 28px rgba(239, 68, 68, 0.35);
+      animation: pulseBanner 1.8s infinite;
+    }
+
+    .alert-banner.visible { display: flex; }
+
+    @keyframes pulseBanner {
+      0%, 100% { box-shadow: 0 10px 28px rgba(239, 68, 68, 0.35); }
+      50% { box-shadow: 0 10px 36px rgba(239, 68, 68, 0.65); }
+    }
+
+    .alert-banner strong { font-size: 0.98rem; }
+
+    .alert-dismiss {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .alert-dismiss:hover { background: rgba(255, 255, 255, 0.28); }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .title-group h1 {
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-group p {
+      color: var(--muted);
+      font-size: 0.86rem;
+      margin-top: 4px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--danger);
+      box-shadow: 0 0 10px var(--danger);
+      transition: all 0.3s ease;
+    }
+
+    .dot.connected {
+      background: var(--current);
+      box-shadow: 0 0 12px var(--current);
+    }
+
+    /* Top Totals Summary Bar */
+    .summary-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .card {
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.88), rgba(17, 24, 39, 0.95));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px 22px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+    }
+
+    .card.power::before   { background: var(--power); }
+    .card.voltage::before { background: var(--voltage); }
+    .card.current::before { background: var(--current); }
+    .card.purple::before  { background: var(--purple); }
+
+    .card-label {
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+    }
+
+    .card-value {
+      font-size: 2.3rem;
+      font-weight: 800;
+      margin: 8px 0 4px;
+      line-height: 1.08;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .card.power   .card-value { color: var(--power); }
+    .card.voltage .card-value { color: var(--voltage); }
+    .card.current .card-value { color: var(--current); }
+    .card.purple  .card-value { color: #c084fc; }
+
+    .card-unit {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-left: 5px;
+    }
+
+    .card-sub {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    /* Per-Appliance Circuit Grid */
+    .circuits-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+
+    .circuit-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+
+    .circuit-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .circuit-topic {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-family: ui-monospace, Consolas, monospace;
+    }
+
+    .relay-badge {
+      font-size: 0.75rem;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--muted);
+      letter-spacing: 0.05em;
+    }
+    .relay-badge.is-on  { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .relay-badge.is-off { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .metric-box {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 10px;
+      text-align: center;
+    }
+
+    .metric-box .m-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .metric-box .m-val {
+      font-size: 1.32rem;
+      font-weight: 800;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .m-val.c-power   { color: var(--power); }
+    .m-val.c-voltage { color: var(--voltage); }
+    .m-val.c-current { color: var(--current); }
+
+    .energy-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      margin-bottom: 12px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .energy-row strong {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .overload-timer {
+      display: none;
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 7px 10px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .overload-timer.visible { display: block; }
+
+    .relay-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-relay {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+    .btn-relay:active { transform: scale(0.97); }
+
+    .btn-on {
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+    .btn-on:hover {
+      background: rgba(16, 185, 129, 0.3);
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.35);
+    }
+
+    .btn-off {
+      background: rgba(239, 68, 68, 0.16);
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+    .btn-off:hover {
+      background: rgba(239, 68, 68, 0.3);
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
+    }
+
+    /* Chart Panel */
+    .chart-panel {
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.78), rgba(17, 24, 39, 0.96));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px 22px;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
+      margin-bottom: 22px;
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .chart-header h2 {
+      font-size: 1.12rem;
+      font-weight: 600;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button.ctrl-btn {
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    button.ctrl-btn:hover { background: #334155; color: var(--text); }
+    button.ctrl-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      color: #38bdf8;
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 360px;
+      width: 100%;
+    }
+
+    /* Alert History Panel */
+    .alerts-panel {
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.78), rgba(17, 24, 39, 0.96));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 22px;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
+    }
+
+    .alerts-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .alerts-header h2 { font-size: 1.05rem; font-weight: 600; }
+
+    .alert-list {
+      list-style: none;
+      max-height: 200px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .alert-item {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(239, 68, 68, 0.1);
+      border-left: 3px solid var(--danger);
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+    }
+
+    .alert-empty {
+      color: var(--muted);
+      font-size: 0.85rem;
+      padding: 6px 0;
+    }
+
+    footer {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    @media (max-width: 600px) {
+      .title-group h1 { font-size: 1.35rem; }
+      .card-value { font-size: 1.9rem; }
+      .chart-wrap { height: 280px; }
+      .metrics-grid { gap: 8px; }
+      .metric-box .m-val { font-size: 1.15rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- High Power Auto-OFF Red Alert Banner -->
+    <div id="alertBanner" class="alert-banner" role="alert">
+      <div>
+        <strong>🚨 High Power Alert! Relay Auto OFF to save energy</strong>
+        <div id="alertBannerDetail" style="font-size:0.86rem;opacity:0.95;margin-top:2px;"></div>
+      </div>
+      <button id="dismissBannerBtn" class="alert-dismiss" type="button">Dismiss</button>
+    </div>
+
+    <header>
+      <div class="title-group">
+        <h1>⚡ Smart Home Live Energy Monitor</h1>
+        <p>3 Circuits (Main, AC, Fridge) • Broker: <code>ws://localhost:9001</code> • Tariff: <strong>₹8 / kWh</strong></p>
+      </div>
+      <div class="status-pill">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">Connecting...</span>
+      </div>
+    </header>
+
+    <!-- Top Totals Summary -->
+    <section class="summary-cards">
+      <div class="card power">
+        <div class="card-label">Total Live Power</div>
+        <div class="card-value"><span id="totalPower">0.0</span><span class="card-unit">W</span></div>
+        <div class="card-sub">Main + AC + Fridge</div>
+      </div>
+
+      <div class="card voltage">
+        <div class="card-label">Total Today Energy</div>
+        <div class="card-value"><span id="totalKwh">0.000</span><span class="card-unit">kWh</span></div>
+        <div class="card-sub">Saved automatically across refresh</div>
+      </div>
+
+      <div class="card current">
+        <div class="card-label">Total Today Cost</div>
+        <div class="card-value"><span class="card-unit" style="margin-left:0;margin-right:4px;">₹</span><span id="totalCost">0.00</span></div>
+        <div class="card-sub">Calculated @ ₹8 per unit (kWh)</div>
+      </div>
+    </section>
+
+    <!-- 3 Per-Appliance Circuit Cards -->
+    <section class="circuits-grid">
+      <!-- MAIN -->
+      <div class="card power">
+        <div class="circuit-head">
+          <div>
+            <div class="circuit-title">🏠 Main</div>
+            <div class="circuit-topic">home/energy/main • home/relay/main</div>
+          </div>
+          <span id="relayBadge-main" class="relay-badge">UNKNOWN</span>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="m-label">Power</div>
+            <div class="m-val c-power"><span id="power-main">--</span> W</div>
+          </div>
+          <div class="metric-box">
+            <div class="m-label">Voltage</div>
+            <div class="m-val c-voltage"><span id="voltage-main">--</span> V</div>
+          </div>
+          <div class="metric-box">
+            <div class="m-label">Current</div>
+            <div class="m-val c-current"><span id="current-main">--</span> A</div>
+          </div>
+        </div>
+        <div class="energy-row">
+          <span>Today: <strong id="kwh-main">0.000</strong> kWh</span>
+          <span>Cost: <strong>₹<span id="cost-main">0.00</span></strong></span>
+        </div>
+        <div id="overload-main" class="overload-timer"></div>
+        <div class="relay-actions">
+          <button class="btn-relay btn-on" type="button" onclick="sendRelayCommand('main','ON')">● Relay ON</button>
+          <button class="btn-relay btn-off" type="button" onclick="sendRelayCommand('main','OFF')">○ Relay OFF</button>
+        </div>
+      </div>
+
+      <!-- AC -->
+      <div class="card voltage">
+        <div class="circuit-head">
+          <div>
+            <div class="circuit-title">❄️ AC</div>
+            <div class="circuit-topic">home/energy/ac • home/relay/ac</div>
+          </div>
+          <span id="relayBadge-ac" class="relay-badge">UNKNOWN</span>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="m-label">Power</div>
+            <div class="m-val c-power"><span id="power-ac">--</span> W</div>
+          </div>
+          <div class="metric-box">
+            <div class="m-label">Voltage</div>
+            <div class="m-val c-voltage"><span id="voltage-ac">--</span> V</div>
+          </div>
+          <div class="metric-box">
+            <div class="m-label">Current</div>
+            <div class="m-val c-current"><span id="current-ac">--</span> A</div>
+          </div>
+        </div>
+        <div class="energy-row">
+          <span>Today: <strong id="kwh-ac">0.000</strong> kWh</span>
+          <span>Cost: <strong>₹<span id="cost-ac">0.00</span></strong></span>
+        </div>
+        <div id="overload-ac" class="overload-timer"></div>
+        <div class="relay-actions">
+          <button class="btn-relay btn-on" type="button" onclick="sendRelayCommand('ac','ON')">● Relay ON</button>
+          <button class="btn-relay btn-off" type="button" onclick="sendRelayCommand('ac','OFF')">○ Relay OFF</button>
+        </div>
+      </div>
+
+      <!-- FRIDGE -->
+      <div class="card current">
+        <div class="circuit-head">
+          <div>
+            <div class="circuit-title">🧊 Fridge</div>
+            <div class="circuit-topic">home/energy/fridge • home/relay/fridge</div>
+          </div>
+          <span id="relayBadge-fridge" class="relay-badge">UNKNOWN</span>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="m-label">Power</div>
+            <div class="m-val c-power"><span id="power-fridge">--</span> W</div>
+          </div>
+          <div class="metric-box">
+            <div class="m-label">Voltage</div>
+            <div class="m-val c-voltage"><span id="voltage-fridge">--</span> V</div>
+          </div>
+          <div class="metric-box">
+            <div class="m-label">Current</div>
+            <div class="m-val c-current"><span id="current-fridge">--</span> A</div>
+          </div>
+        </div>
+        <div class="energy-row">
+          <span>Today: <strong id="kwh-fridge">0.000</strong> kWh</span>
+          <span>Cost: <strong>₹<span id="cost-fridge">0.00</span></strong></span>
+        </div>
+        <div id="overload-fridge" class="overload-timer"></div>
+        <div class="relay-actions">
+          <button class="btn-relay btn-on" type="button" onclick="sendRelayCommand('fridge','ON')">● Relay ON</button>
+          <button class="btn-relay btn-off" type="button" onclick="sendRelayCommand('fridge','OFF')">○ Relay OFF</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live + Historical Power Graph (0 - 2500W) -->
+    <section class="chart-panel">
+      <div class="chart-header">
+        <h2>Power Consumption Graph (0 – 2500 W) • Saved every 10s</h2>
+        <div class="controls-row">
+          <button id="range-1h"  class="ctrl-btn active" type="button" onclick="selectRange('1h')">Last 1 Hour</button>
+          <button id="range-24h" class="ctrl-btn" type="button" onclick="selectRange('24h')">Last 24 Hours</button>
+          <button id="range-7d"  class="ctrl-btn" type="button" onclick="selectRange('7d')">Last 7 Days</button>
+          <button id="clearHistoryBtn" class="ctrl-btn" type="button">Clear History</button>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="powerChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Alert History Log -->
+    <section class="alerts-panel">
+      <div class="alerts-header">
+        <h2>🚨 Automation Alert History (&gt; 2000W for 60s → Relay Auto OFF)</h2>
+        <button id="clearAlertsBtn" class="ctrl-btn" type="button">Clear Alerts</button>
+      </div>
+      <ul id="alertList" class="alert-list">
+        <li class="alert-empty">No high-power alerts recorded yet.</li>
+      </ul>
+    </section>
+
+    <footer>
+      <span>Messages received: <strong id="msgCount">0</strong> • Saved history points: <strong id="savedPtsCount">0</strong></span>
+      <span>Last update: <strong id="lastUpdate">Waiting for telemetry...</strong></span>
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURATION
+    // =========================================================================
+    const WS_URL = "ws://localhost:9001";
+    const CLIENT_ID = "dashboard1";
+    const RATE_PER_KWH = 8;                // Rs 8 per unit
+    const OVERLOAD_LIMIT_W = 2000;         // Trigger threshold (W)
+    const OVERLOAD_DURATION_MS = 60000;    // 60 seconds continuous
+    const HISTORY_SAVE_INTERVAL_MS = 10000;// Save history every 10s
+    const MAX_HISTORY_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+    const CIRCUITS = {
+      main:   { label: "Main",   energyTopic: "home/energy/main",   relayTopic: "home/relay/main",   power: 0, voltage: 0, current: 0, hasData: false, lastTs: null, todayKwh: 0, highSince: null, alerted: false },
+      ac:     { label: "AC",     energyTopic: "home/energy/ac",     relayTopic: "home/relay/ac",     power: 0, voltage: 0, current: 0, hasData: false, lastTs: null, todayKwh: 0, highSince: null, alerted: false },
+      fridge: { label: "Fridge", energyTopic: "home/energy/fridge", relayTopic: "home/relay/fridge", power: 0, voltage: 0, current: 0, hasData: false, lastTs: null, todayKwh: 0, highSince: null, alerted: false }
+    };
+
+    const RANGE_MS = {
+      "1h":  60 * 60 * 1000,
+      "24h": 24 * 60 * 60 * 1000,
+      "7d":  7 * 24 * 60 * 60 * 1000
+    };
+
+    let activeRange = "1h";
+    let msgCount = 0;
+    let db = null;
+
+    // =========================================================================
+    // DAILY kWh & ALERT HISTORY PERSISTENCE (localStorage)
+    // =========================================================================
+    function getTodayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function loadDailyKwh() {
+      const saved = JSON.parse(localStorage.getItem("energy_daily_kwh") || "{}");
+      if (saved.date === getTodayKey()) {
+        for (const key of Object.keys(CIRCUITS)) {
+          CIRCUITS[key].todayKwh = Number(saved[key]) || 0;
+        }
+      }
+      renderEnergyTotals();
+    }
+
+    function saveDailyKwh() {
+      const payload = { date: getTodayKey() };
+      for (const key of Object.keys(CIRCUITS)) {
+        payload[key] = Number(CIRCUITS[key].todayKwh.toFixed(6));
+      }
+      localStorage.setItem("energy_daily_kwh", JSON.stringify(payload));
+    }
+
+    function loadAlertHistory() {
+      const alerts = JSON.parse(localStorage.getItem("energy_alert_history") || "[]");
+      renderAlertList(alerts);
+    }
+
+    function addAlertRecord(circuitLabel, powerW) {
+      const alerts = JSON.parse(localStorage.getItem("energy_alert_history") || "[]");
+      const entry = {
+        time: new Date().toLocaleString(),
+        circuit: circuitLabel,
+        power: powerW.toFixed(1),
+        message: `High Power Alert! ${circuitLabel} stayed > ${OVERLOAD_LIMIT_W}W (${powerW.toFixed(1)}W) for 60s — Relay Auto OFF`
+      };
+      alerts.unshift(entry);
+      if (alerts.length > 50) alerts.pop();
+      localStorage.setItem("energy_alert_history", JSON.stringify(alerts));
+      renderAlertList(alerts);
+
+      // Show Red Alert Banner
+      document.getElementById("alertBannerDetail").textContent = `${entry.time} • ${entry.message}`;
+      document.getElementById("alertBanner").classList.add("visible");
+    }
+
+    function renderAlertList(alerts) {
+      const ul = document.getElementById("alertList");
+      if (!alerts.length) {
+        ul.innerHTML = '<li class="alert-empty">No high-power alerts recorded yet.</li>';
+        return;
+      }
+      ul.innerHTML = alerts.map(a => `
+        <li class="alert-item">
+          <span><strong>${a.circuit}</strong>: ${a.message}</span>
+          <span style="color:#94a3b8;white-space:nowrap;">${a.time}</span>
+        </li>
+      `).join("");
+    }
+
+    document.getElementById("dismissBannerBtn").addEventListener("click", () => {
+      document.getElementById("alertBanner").classList.remove("visible");
+    });
+
+    document.getElementById("clearAlertsBtn").addEventListener("click", () => {
+      localStorage.removeItem("energy_alert_history");
+      renderAlertList([]);
+    });
+
+    // =========================================================================
+    // INDEXEDDB HISTORY STORAGE (10s snapshots, up to 7 days)
+    // =========================================================================
+    function openHistoryDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open("SmartEnergyHistoryDB", 1);
+        req.onupgradeneeded = (e) => {
+          const idb = e.target.result;
+          if (!idb.objectStoreNames.contains("points")) {
+            idb.createObjectStore("points", { keyPath: "ts" });
+          }
+        };
+        req.onsuccess = (e) => resolve(e.target.result);
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    function saveHistoryPoint(pt) {
+      if (!db) return;
+      const tx = db.transaction("points", "readwrite");
+      const store = tx.objectStore("points");
+      store.put(pt);
+      // Prune entries older than 7 days
+      const cutoff = Date.now() - MAX_HISTORY_AGE_MS;
+      store.delete(IDBKeyRange.upperBound(cutoff));
+    }
+
+    function queryHistory(rangeMs) {
+      return new Promise((resolve) => {
+        if (!db) return resolve([]);
+        const tx = db.transaction("points", "readonly");
+        const store = tx.objectStore("points");
+        const minTs = Date.now() - rangeMs;
+        const req = store.getAll(IDBKeyRange.lowerBound(minTs));
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      });
+    }
+
+    function clearAllHistory() {
+      if (!db) return;
+      const tx = db.transaction("points", "readwrite");
+      tx.objectStore("points").clear();
+      tx.oncomplete = () => refreshChartFromDB();
+    }
+
+    // =========================================================================
+    // CHART.JS (Y-AXIS FIXED 0 to 2500 W, 3 CIRCUITS)
+    // =========================================================================
+    const ctx = document.getElementById("powerChart").getContext("2d");
+    const chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          { label: "Main (W)",   data: [], borderColor: "#f59e0b", backgroundColor: "rgba(245,158,11,0.12)", borderWidth: 2.2, pointRadius: 1.5, tension: 0.25, fill: true },
+          { label: "AC (W)",     data: [], borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.10)", borderWidth: 2.2, pointRadius: 1.5, tension: 0.25, fill: false },
+          { label: "Fridge (W)", data: [], borderColor: "#10b981", backgroundColor: "rgba(16,185,129,0.10)", borderWidth: 2.2, pointRadius: 1.5, tension: 0.25, fill: false }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 200 },
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { labels: { color: "#e2e8f0", boxWidth: 14, padding: 14 } },
+          tooltip: { backgroundColor: "#0f172a", borderColor: "rgba(148,163,184,0.25)", borderWidth: 1 }
+        },
+        scales: {
+          x: {
+            ticks: { color: "#94a3b8", maxTicksLimit: 10 },
+            grid: { color: "rgba(148, 163, 184, 0.08)" }
+          },
+          y: {
+            min: 0,
+            max: 2500,
+            beginAtZero: true,
+            ticks: { color: "#94a3b8", stepSize: 500, callback: (v) => v + " W" },
+            grid: { color: "rgba(148, 163, 184, 0.12)" }
+          }
+        }
+      }
+    });
+
+    function formatLabel(ts, rangeKey) {
+      const d = new Date(ts);
+      if (rangeKey === "1h")  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      if (rangeKey === "24h") return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      return d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    async function refreshChartFromDB() {
+      const pts = await queryHistory(RANGE_MS[activeRange]);
+      document.getElementById("savedPtsCount").textContent = String(pts.length);
+
+      // Downsample if > 300 points so 24h / 7d stays crisp and fast
+      const step = Math.max(1, Math.ceil(pts.length / 300));
+      const labels = [], dMain = [], dAc = [], dFridge = [];
+      for (let i = 0; i < pts.length; i += step) {
+        const p = pts[i];
+        labels.push(formatLabel(p.ts, activeRange));
+        dMain.push(p.main);
+        dAc.push(p.ac);
+        dFridge.push(p.fridge);
+      }
+
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = dMain;
+      chart.data.datasets[1].data = dAc;
+      chart.data.datasets[2].data = dFridge;
+      chart.update();
+    }
+
+    function selectRange(rangeKey) {
+      activeRange = rangeKey;
+      for (const k of ["1h", "24h", "7d"]) {
+        document.getElementById("range-" + k).classList.toggle("active", k === rangeKey);
+      }
+      refreshChartFromDB();
+    }
+
+    document.getElementById("clearHistoryBtn").addEventListener("click", () => {
+      if (confirm("Clear all saved graph history?")) clearAllHistory();
+    });
+
+    // =========================================================================
+    // UI RENDER HELPERS
+    // =========================================================================
+    function renderEnergyTotals() {
+      let totalP = 0, totalKwh = 0;
+      for (const key of Object.keys(CIRCUITS)) {
+        const c = CIRCUITS[key];
+        totalP += c.power;
+        totalKwh += c.todayKwh;
+        document.getElementById(`kwh-${key}`).textContent = c.todayKwh.toFixed(3);
+        document.getElementById(`cost-${key}`).textContent = (c.todayKwh * RATE_PER_KWH).toFixed(2);
+      }
+      document.getElementById("totalPower").textContent = totalP.toFixed(1);
+      document.getElementById("totalKwh").textContent = totalKwh.toFixed(3);
+      document.getElementById("totalCost").textContent = (totalKwh * RATE_PER_KWH).toFixed(2);
+    }
+
+    function setRelayBadge(circuitKey, stateStr) {
+      const badge = document.getElementById(`relayBadge-${circuitKey}`);
+      if (!badge) return;
+      const up = String(stateStr).trim().toUpperCase();
+      badge.textContent = up;
+      badge.classList.toggle("is-on", up === "ON");
+      badge.classList.toggle("is-off", up === "OFF");
+    }
+
+    // =========================================================================
+    // MQTT WEBSOCKETS CONNECTION
+    // =========================================================================
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+
+    const client = mqtt.connect(WS_URL, {
+      clientId: CLIENT_ID,
+      reconnectPeriod: 2000,
+      clean: true
+    });
+
+    function sendRelayCommand(circuitKey, cmd) {
+      if (!client.connected) {
+        alert("MQTT broker connected nahi hai (ws://localhost:9001).");
+        return;
+      }
+      const topic = CIRCUITS[circuitKey].relayTopic;
+      client.publish(topic, cmd, { qos: 0, retain: false });
+      setRelayBadge(circuitKey, cmd);
+    }
+
+    client.on("connect", () => {
+      statusDot.classList.add("connected");
+      statusText.textContent = "Connected (Live)";
+      client.subscribe([
+        "home/energy/main",
+        "home/energy/ac",
+        "home/energy/fridge",
+        "home/energy/circuit1/telemetry", // Backward compatibility with old simulator
+        "home/relay/main",
+        "home/relay/ac",
+        "home/relay/fridge"
+      ], { qos: 0 });
+    });
+
+    client.on("reconnect", () => {
+      statusDot.classList.remove("connected");
+      statusText.textContent = "Reconnecting...";
+    });
+
+    client.on("close", () => {
+      statusDot.classList.remove("connected");
+      statusText.textContent = "Disconnected";
+    });
+
+    client.on("error", (err) => {
+      statusDot.classList.remove("connected");
+      statusText.textContent = "Connection Error";
+      console.error("MQTT Error:", err);
+    });
+
+    function resolveCircuitFromEnergyTopic(topic) {
+      if (topic === "home/energy/main" || topic === "home/energy/circuit1/telemetry") return "main";
+      if (topic === "home/energy/ac") return "ac";
+      if (topic === "home/energy/fridge") return "fridge";
+      return null;
+    }
+
+    function resolveCircuitFromRelayTopic(topic) {
+      if (topic === "home/relay/main") return "main";
+      if (topic === "home/relay/ac") return "ac";
+      if (topic === "home/relay/fridge") return "fridge";
+      return null;
+    }
+
+    client.on("message", (topic, payload) => {
+      const raw = payload.toString();
+
+      // Relay status sync
+      const relayKey = resolveCircuitFromRelayTopic(topic);
+      if (relayKey) {
+        setRelayBadge(relayKey, raw);
+        return;
+      }
+
+      // Telemetry parsing
+      const cKey = resolveCircuitFromEnergyTopic(topic);
+      if (!cKey) return;
+
+      try {
+        const data = JSON.parse(raw);
+        const power   = Number(data.power_w ?? data.power);
+        const voltage = Number(data.voltage ?? data.voltage_v);
+        const current = Number(data.current ?? data.current_a);
+        const c = CIRCUITS[cKey];
+        const now = Date.now();
+
+        if (!Number.isNaN(power)) {
+          // Today kWh integration: (Power * deltaHours) / 1000
+          if (c.lastTs !== null) {
+            const deltaMs = now - c.lastTs;
+            if (deltaMs > 0 && deltaMs < 300000) {
+              const hours = deltaMs / 3600000;
+              c.todayKwh += (power * hours) / 1000;
+              saveDailyKwh();
+            }
+          }
+          c.lastTs = now;
+          c.power = power;
+          c.hasData = true;
+          document.getElementById(`power-${cKey}`).textContent = power.toFixed(1);
+
+          // Overload timer tracking (> 2000W)
+          if (power > OVERLOAD_LIMIT_W) {
+            if (!c.highSince) c.highSince = now;
+          } else {
+            c.highSince = null;
+            c.alerted = false;
+            document.getElementById(`overload-${cKey}`).classList.remove("visible");
+          }
+        }
+
+        if (!Number.isNaN(voltage)) {
+          c.voltage = voltage;
+          document.getElementById(`voltage-${cKey}`).textContent = voltage.toFixed(1);
+        }
+        if (!Number.isNaN(current)) {
+          c.current = current;
+          document.getElementById(`current-${cKey}`).textContent = current.toFixed(2);
+        }
+
+        renderEnergyTotals();
+        msgCount++;
+        document.getElementById("msgCount").textContent = String(msgCount);
+        document.getElementById("lastUpdate").textContent = new Date().toLocaleTimeString();
+      } catch (e) {
+        console.warn("Invalid JSON on", topic, raw);
+      }
+    });
+
+    // =========================================================================
+    // AUTOMATION WATCHER (1s): > 2000W for > 60s -> RED ALERT + AUTO RELAY OFF
+    // =========================================================================
+    setInterval(() => {
+      const now = Date.now();
+      for (const key of Object.keys(CIRCUITS)) {
+        const c = CIRCUITS[key];
+        const warnEl = document.getElementById(`overload-${key}`);
+        if (c.highSince && c.power > OVERLOAD_LIMIT_W) {
+          const elapsedSec = Math.floor((now - c.highSince) / 1000);
+          warnEl.textContent = `⚠️ High Power (${c.power.toFixed(0)}W > 2000W): ${Math.min(elapsedSec, 60)}s / 60s`;
+          warnEl.classList.add("visible");
+
+          if ((now - c.highSince) >= OVERLOAD_DURATION_MS && !c.alerted) {
+            c.alerted = true;
+            if (client.connected) {
+              client.publish(c.relayTopic, "OFF", { qos: 0, retain: false });
+              setRelayBadge(key, "OFF");
+            }
+            addAlertRecord(c.label, c.power);
+          }
+        }
+      }
+    }, 1000);
+
+    // =========================================================================
+    // HISTORY SNAPSHOT SAVER (Every 10 seconds -> IndexedDB + Live Chart Update)
+    // =========================================================================
+    setInterval(() => {
+      const anyActive = CIRCUITS.main.hasData || CIRCUITS.ac.hasData || CIRCUITS.fridge.hasData;
+      if (!anyActive) return;
+
+      const pt = {
+        ts: Date.now(),
+        main: Number(CIRCUITS.main.power.toFixed(1)),
+        ac: Number(CIRCUITS.ac.power.toFixed(1)),
+        fridge: Number(CIRCUITS.fridge.power.toFixed(1))
+      };
+      saveHistoryPoint(pt);
+      refreshChartFromDB();
+    }, HISTORY_SAVE_INTERVAL_MS);
+
+    // =========================================================================
+    // BOOTSTRAP
+    // =========================================================================
+    (async function init() {
+      loadDailyKwh();
+      loadAlertHistory();
+      try {
+        db = await openHistoryDB();
+        await refreshChartFromDB();
+      } catch (err) {
+        console.error("IndexedDB error:", err);
+      }
+    })();
+  </script>
+</body>
+</html>

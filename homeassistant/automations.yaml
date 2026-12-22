@@ -1,0 +1,192 @@
+# Home Assistant Automations — Smart Home Energy Monitoring System (Step 8/10)
+# Replace `notify.mobile_app_your_phone` with your actual HA Companion App service.
+# Circuit mapping assumed (adjust entity_ids to match your circuits):
+#   sensor.total_home_power           -> Total real power (W)
+#   sensor.total_home_apparent_power  -> Total apparent power (VA)
+#   sensor.circuit_2_power            -> AC (W)
+#   sensor.circuit_3_power            -> Washing Machine (W)
+#   sensor.circuit_4_power            -> Geyser / Heater (W)
+
+# ============================================================================
+# AUTOMATION 1: Standby / Vampire Load Alert (Night 11 PM - 6 AM)
+# ============================================================================
+- id: energy_standby_vampire_load_alert
+  alias: "Energy: Standby / Vampire Load Alert"
+  description: "Alert if night-time standby power stays above configurable threshold for 30 min with no major appliance running."
+  mode: single
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.total_home_power
+      above: input_number.standby_threshold
+      for:
+        minutes: 30
+    - trigger: time
+      at: "23:30:00"
+  conditions:
+    - condition: time
+      after: "23:00:00"
+      before: "06:00:00"
+    - condition: numeric_state
+      entity_id: sensor.total_home_power
+      above: input_number.standby_threshold
+    # Ensure no major appliance (AC / Washing Machine) is actively running
+    - condition: numeric_state
+      entity_id: sensor.circuit_2_power
+      below: input_number.major_appliance_idle_threshold
+    - condition: numeric_state
+      entity_id: sensor.circuit_3_power
+      below: input_number.major_appliance_idle_threshold
+  actions:
+    - action: notify.mobile_app_your_phone
+      data:
+        title: "Standby Load High"
+        message: >-
+          Standby load high: {{ states('sensor.total_home_power') | float(0) | round(0) }}W
+          for 30 min (limit: {{ states('input_number.standby_threshold') | int }}W).
+          Check: TV / Charger / Router?
+        data:
+          tag: "standby_load_alert"
+          group: "energy_alerts"
+
+# ============================================================================
+# AUTOMATION 2A: Washing Machine — Mark Cycle Active (Running > 10 min)
+# ============================================================================
+- id: energy_washer_mark_running
+  alias: "Energy: Washing Machine Started"
+  description: "Arm cycle-complete flag only after washer runs above threshold continuously for 10 minutes."
+  mode: single
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.circuit_3_power
+      above: input_number.washer_running_threshold
+      for:
+        minutes: 10
+  conditions:
+    - condition: state
+      entity_id: input_boolean.washer_cycle_active
+      state: "off"
+  actions:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.washer_cycle_active
+
+# ============================================================================
+# AUTOMATION 2B: Washing Machine — Cycle Complete Notification
+# ============================================================================
+- id: energy_washer_cycle_complete
+  alias: "Energy: Washing Machine Cycle Complete"
+  description: "Notify when active wash cycle drops below idle threshold for 3 continuous minutes."
+  mode: single
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.circuit_3_power
+      below: input_number.washer_done_threshold
+      for:
+        minutes: 3
+  conditions:
+    - condition: state
+      entity_id: input_boolean.washer_cycle_active
+      state: "on"
+  actions:
+    - action: notify.mobile_app_your_phone
+      data:
+        title: "Washing Machine Done"
+        message: >-
+          Washing Machine Done! Power: {{ states('sensor.circuit_3_power') | float(0) | round(1) }}W.
+          Please unload clothes.
+        data:
+          tag: "washer_done"
+          group: "appliance_alerts"
+    # Optional TTS announcement on smart speaker (uncomment if available)
+    # - action: tts.speak
+    #   target:
+    #     entity_id: tts.google_en_com
+    #   data:
+    #     media_player_entity_id: media_player.living_room_speaker
+    #     message: "Washing machine is done. Please unload clothes."
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.washer_cycle_active
+
+# ============================================================================
+# AUTOMATION 3: Peak Hours VA Limit Alert (6 PM - 10 PM, CRITICAL)
+# ============================================================================
+- id: energy_peak_hours_va_limit_alert
+  alias: "Energy: Peak Hours VA Limit Alert"
+  description: "Critical alert when total apparent power exceeds configurable VA limit during peak tariff hours (6 PM - 10 PM)."
+  mode: single
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.total_home_apparent_power
+      above: input_number.peak_limit
+      for:
+        minutes: 1
+  conditions:
+    - condition: time
+      after: "18:00:00"
+      before: "22:00:00"
+  actions:
+    - action: notify.mobile_app_your_phone
+      data:
+        title: "CRITICAL: Peak Load Alert"
+        message: >-
+          Peak Load Alert: {{ states('sensor.total_home_apparent_power') | float(0) | round(0) }} VA
+          (limit: {{ states('input_number.peak_limit') | int }} VA)!
+          Turn off heater / AC to avoid high bill.
+        data:
+          # Android high-priority bypasses Doze; iOS critical sound
+          ttl: 0
+          priority: high
+          channel: alarm_stream
+          push:
+            sound:
+              name: default
+              critical: 1
+              volume: 0.8
+    - action: persistent_notification.create
+      data:
+        notification_id: "peak_load_alert"
+        title: "Peak Load Alert"
+        message: >-
+          Total load reached {{ states('sensor.total_home_apparent_power') | float(0) | round(0) }} VA
+          during peak hours (6 PM - 10 PM).
+    # Optional Action 2: Flash smart warning bulb red (uncomment if available)
+    # - action: light.turn_on
+    #   target:
+    #     entity_id: light.living_room_warning_bulb
+    #   data:
+    #     rgb_color: [255, 0, 0]
+    #     brightness_pct: 100
+    #     flash: short
+
+# ============================================================================
+# AUTOMATION 4 (BONUS): Anomaly — Geyser / Heater Left ON > 60 Minutes
+# ============================================================================
+- id: energy_geyser_left_on_anomaly
+  alias: "Energy: Geyser Left ON Anomaly"
+  description: "Alert if geyser/heater draws above threshold continuously for more than 60 minutes."
+  mode: single
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.circuit_4_power
+      above: input_number.geyser_threshold
+      for:
+        minutes: 60
+  actions:
+    - action: notify.mobile_app_your_phone
+      data:
+        title: "Appliance Left ON Warning"
+        message: >-
+          Geyser ON for 60+ min ({{ states('sensor.circuit_4_power') | float(0) | round(0) }}W).
+          Did you forget to turn it off?
+        data:
+          ttl: 0
+          priority: high
+          tag: "geyser_left_on"
+    - action: persistent_notification.create
+      data:
+        notification_id: "geyser_left_on"
+        title: "Geyser Left ON (60+ min)"
+        message: >-
+          Geyser circuit has drawn > {{ states('input_number.geyser_threshold') | int }}W
+          for over 60 minutes. Please check immediately.

@@ -1,0 +1,77 @@
+# Home Assistant Configuration Snippet — Smart Home Energy Monitor (Step 5/10)
+# Option A: Paste directly into configuration.yaml
+# Option B: Save mqtt section as mqtt.yaml and add `mqtt: !include mqtt.yaml` in configuration.yaml
+
+mqtt:
+  sensor:
+    - name: "Circuit 1 Current"
+      unique_id: "energy_node1_circuit1_current"
+      state_topic: "home/energy/circuit1/telemetry"
+      value_template: "{{ value_json.current_a | float(0) | round(2) }}"
+      unit_of_measurement: "A"
+      device_class: current
+      state_class: measurement
+      availability:
+        - topic: "home/energy/device/node1/status"
+          payload_available: "online"
+          payload_not_available: "offline"
+      device: &energy_node1_device
+        identifiers:
+          - "esp32_energy_node1"
+        name: "Smart Energy Monitor Node 1"
+        manufacturer: "Custom DIY (ESP32)"
+        model: "ESP32-SCT013-Monitor"
+        sw_version: "1.0.0"
+
+    - name: "Circuit 1 Power"
+      unique_id: "energy_node1_circuit1_power"
+      state_topic: "home/energy/circuit1/telemetry"
+      value_template: "{{ value_json.power_w | float(0) | round(1) }}"
+      unit_of_measurement: "W"
+      device_class: power
+      state_class: measurement
+      availability:
+        - topic: "home/energy/device/node1/status"
+          payload_available: "online"
+          payload_not_available: "offline"
+      device: *energy_node1_device
+
+    - name: "Circuit 1 Energy"
+      unique_id: "energy_node1_circuit1_energy"
+      state_topic: "home/energy/circuit1/telemetry"
+      value_template: "{{ value_json.energy_kwh | float(0) | round(4) }}"
+      unit_of_measurement: "kWh"
+      device_class: energy
+      state_class: total_increasing
+      availability:
+        - topic: "home/energy/device/node1/status"
+          payload_available: "online"
+          payload_not_available: "offline"
+      device: *energy_node1_device
+
+    - name: "Circuit 1 Voltage"
+      unique_id: "energy_node1_circuit1_voltage"
+      state_topic: "home/energy/circuit1/telemetry"
+      value_template: "{{ value_json.voltage_v | float(0) | round(1) }}"
+      unit_of_measurement: "V"
+      device_class: voltage
+      state_class: measurement
+      availability:
+        - topic: "home/energy/device/node1/status"
+          payload_available: "online"
+          payload_not_available: "offline"
+      device: *energy_node1_device
+
+template:
+  - sensor:
+      - name: "Circuit 1 Apparent Power"
+        unique_id: "energy_node1_circuit1_apparent_power"
+        unit_of_measurement: "VA"
+        device_class: apparent_power
+        state_class: measurement
+        state: >
+          {% set i = states('sensor.circuit_1_current') | float(0) %}
+          {% set v = states('sensor.circuit_1_voltage') | float(0) %}
+          {{ (i * v) | round(1) }}
+        availability: >
+          {{ has_value('sensor.circuit_1_current') and has_value('sensor.circuit_1_voltage') }}

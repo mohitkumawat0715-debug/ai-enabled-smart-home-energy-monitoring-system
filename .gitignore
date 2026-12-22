@@ -1,0 +1,22 @@
+# Dependencies & build outputs
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+.pio/
+build/
+
+# OS & Editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.tmp
+*.log
+
+# Local secrets & runtime data
+password.txt
+passwd
+*.env
+.env
+data/
